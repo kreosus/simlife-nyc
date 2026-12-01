@@ -7,11 +7,20 @@ export const KIND_ICON: Record<PlaceKind, string> = {
 };
 
 export function kindColor(k: PlaceKind): string {
-  if (k === 'home' || k === 'shelter') return '#6b7280';
-  if (['bodega', 'pizza', 'diner', 'truck', 'fine', 'cafe'].includes(k)) return '#fb923c';
-  if (['bar', 'club', 'rooftop'].includes(k)) return '#f472b6';
-  if (['park', 'beach', 'gym', 'museum', 'ferry'].includes(k)) return '#34d399';
-  return '#60a5fa';
+  if (k === 'home' || k === 'shelter') return '#8a94a8';
+  if (['bodega', 'pizza', 'diner', 'truck', 'fine', 'cafe'].includes(k)) return '#ff8a3d';
+  if (['bar', 'club', 'rooftop'].includes(k)) return '#ff5fa2';
+  if (['park', 'beach', 'gym', 'museum', 'ferry'].includes(k)) return '#22b573';
+  return '#3d8bff';
+}
+
+/** Soft background for a place's icon badge in panels. */
+export function kindTint(k: PlaceKind): string {
+  if (k === 'home' || k === 'shelter') return '#eceff4';
+  if (['bodega', 'pizza', 'diner', 'truck', 'fine', 'cafe'].includes(k)) return '#ffe9d9';
+  if (['bar', 'club', 'rooftop'].includes(k)) return '#ffe1ee';
+  if (['park', 'beach', 'gym', 'museum', 'ferry'].includes(k)) return '#dcf5e7';
+  return '#e3efff';
 }
 
 export const MODE_ICON = { walk: '🚶', subway: '🚇', bus: '🚌', taxi: '🚕' } as const;

@@ -20,18 +20,18 @@ interface Props {
 }
 
 const APPS = [
-  { id: 'jobs', name: 'Jobs', icon: '💼', bg: '#2f6fde' },
-  { id: 'messages', name: 'Messages', icon: '💬', bg: '#22c55e' },
-  { id: 'bank', name: 'Bank', icon: '🏦', bg: '#0f766e' },
-  { id: 'property', name: 'Property', icon: '🔑', bg: '#b45309' },
-  { id: 'map', name: 'Map', icon: '🗺️', bg: '#475569' },
-  { id: 'shop', name: 'Shop', icon: '🛍️', bg: '#db2777' },
-  { id: 'food', name: 'Food', icon: '🛵', bg: '#ea580c' },
-  { id: 'leaders', name: 'Big Apple 100', icon: '🏆', bg: '#a16207' },
-  { id: 'news', name: 'The Stoop', icon: '📰', bg: '#7c3aed' },
-  { id: 'invite', name: 'Invite', icon: '🎟️', bg: '#0891b2' },
-  { id: 'profile', name: 'Me', icon: '🙂', bg: '#4b5563' },
-  { id: 'settings', name: 'Settings', icon: '⚙️', bg: '#374151' },
+  { id: 'jobs', name: 'Jobs', icon: '💼', bg: 'linear-gradient(160deg,#5aa0ff,#2f6fde)' },
+  { id: 'messages', name: 'Messages', icon: '💬', bg: 'linear-gradient(160deg,#5be08a,#18a84a)' },
+  { id: 'bank', name: 'Bank', icon: '🏦', bg: 'linear-gradient(160deg,#2fd1b8,#0f8f84)' },
+  { id: 'property', name: 'Property', icon: '🔑', bg: 'linear-gradient(160deg,#ffc35c,#f08a1c)' },
+  { id: 'map', name: 'Map', icon: '🗺️', bg: 'linear-gradient(160deg,#8fd0ff,#3d8bff)' },
+  { id: 'shop', name: 'Shop', icon: '🛍️', bg: 'linear-gradient(160deg,#ff8fc0,#ff4f95)' },
+  { id: 'food', name: 'Food', icon: '🛵', bg: 'linear-gradient(160deg,#ffa25c,#ff6a2b)' },
+  { id: 'leaders', name: 'Big Apple 100', icon: '🏆', bg: 'linear-gradient(160deg,#ffe066,#ffb400)' },
+  { id: 'news', name: 'The Stoop', icon: '📰', bg: 'linear-gradient(160deg,#b794ff,#7c4dff)' },
+  { id: 'invite', name: 'Invite', icon: '🎟️', bg: 'linear-gradient(160deg,#5fe0f0,#13a9c4)' },
+  { id: 'profile', name: 'Me', icon: '🙂', bg: 'linear-gradient(160deg,#ffd9a8,#ff9f6b)' },
+  { id: 'settings', name: 'Settings', icon: '⚙️', bg: 'linear-gradient(160deg,#c3cad8,#8a94a8)' },
 ];
 
 export function Phone(p: Props) {
@@ -43,7 +43,7 @@ export function Phone(p: Props) {
   return (
     <div className="phone-backdrop" onClick={onClose}>
       <div className="phone" onClick={e => e.stopPropagation()} role="dialog" aria-label="Phone">
-        <div className="phone-top"><span>{c.time}</span><span>SimLife 5G ▂▄▆█</span><button className="btn small ghost" onClick={onClose}>✕</button></div>
+        <div className="phone-top"><span>{c.time}</span><span className="notch" aria-hidden /><span className="row" style={{ gap: 6 }}><span>5G ▂▄▆█</span><button className="btn small" onClick={onClose} aria-label="Close phone">✕</button></span></div>
         <div className="phone-body">
           {app && meta ? (
             <>
@@ -112,7 +112,7 @@ function Jobs({ s, update, onSelectPlace }: Props) {
           <div className="tiny muted">Pay drops when your mood is low. Keep your needs up.</div>
         </div>
       ) : <div className="card small">{s.connected ? 'Your family has connections. Your first job starts at level 2.' : 'No job yet. Pick a career below, then go to its location and work shifts.'}</div>}
-      <span className="tiny muted">CAREERS ({city.careers.length})</span>
+      <span className="section-label">CAREERS ({city.careers.length})</span>
       <div className="list">
         {city.careers.map(cr => {
           const chk = canApply(s, cr);
@@ -240,7 +240,7 @@ function Bank({ s, update, players }: Props) {
           <button className="btn primary" disabled={!to || !Number(amt)} onClick={() => { if (update(st => transfer(st, to, Number(amt)))) setAmt(''); }}>Send</button>
         </div>
       </div>
-      <span className="tiny muted">RECENT ACTIVITY</span>
+      <span className="section-label">RECENT ACTIVITY</span>
       <div className="list">
         {[...b.txs].reverse().slice(0, 40).map((t, i) => (
           <div key={i} className="li row small">
@@ -273,7 +273,7 @@ function Property({ s, update, onSelectPlace }: Props) {
         </div>
         <button className="btn small" onClick={() => onSelectPlace(s.homeId)}>Go home</button>
       </div>
-      <span className="tiny muted">RENT A NEW PLACE · first week + {money(MOVING_FEE)} moving van</span>
+      <span className="section-label">RENT A NEW PLACE · first week + {money(MOVING_FEE)} moving van</span>
       <div className="list">
         {city.homes.filter(h => h.placeId !== s.homeId).map(h => {
           const pl = placeById(s, h.placeId);
@@ -303,7 +303,7 @@ function Shop({ s, update, apply, account, toast }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   return (
     <div className="stack">
-      <span className="tiny muted">CLOTHES</span>
+      <span className="section-label">CLOTHES</span>
       <div className="list">
         {city.shop.filter(i => i.kind === 'outfit').map(i => {
           const owned = s.ownedOutfits.includes(i.style!);
@@ -317,9 +317,9 @@ function Shop({ s, update, apply, account, toast }: Props) {
           );
         })}
       </div>
-      <span className="tiny muted">CARS</span>
+      <span className="section-label">CARS</span>
       <div className="list">{city.shop.filter(i => i.kind === 'car').map(i => <div key={i.id} className="li row small"><span className="grow">🚗 {i.name}</span><span className="pill">Soon · {money(i.price)}</span></div>)}</div>
-      <span className="tiny muted">CITY BUCKS · TEST MODE, NO REAL CHARGE</span>
+      <span className="section-label">CITY BUCKS · TEST MODE, NO REAL CHARGE</span>
       <div className="list">
         {pay.packs().map(pk => (
           <div key={pk.id} className="li row">
