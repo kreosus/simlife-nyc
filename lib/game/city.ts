@@ -84,6 +84,8 @@ export interface DreamDef { id: DreamId; name: string; blurb: string; skill: Ski
 
 export interface SubwayLine { id: string; color: string; name: string; points: [number, number][] }
 
+export interface Bridge { id: string; name: string; a: [number, number]; b: [number, number]; width: number }
+
 export interface Billboard { id: string; brand: string; line: string; x: number; y: number; color: string }
 
 export interface ShopItem { id: string; name: string; price: number; kind: 'outfit' | 'car'; style?: string; comingSoon?: boolean }
@@ -104,6 +106,7 @@ export interface CityPackage {
   traits: TraitDef[];
   dreams: DreamDef[];
   subway: SubwayLine[];
+  bridges?: Bridge[];
   billboards: Billboard[];
   shop: ShopItem[];
   delivery: FoodOrder[];

@@ -83,7 +83,10 @@ export interface GameState {
   cityId: string;
   player: Player;
   time: number;          // game minutes since Monday 00:00 of week 0
-  locationId: string;
+  locationId: string;   // last place you were at (or are at, when not on the street)
+  pos: { x: number; y: number }; // map position, for free walking
+  onStreet: boolean;    // true while walking between places
+  walkCarry: number;    // fractional game minutes walked, not yet applied
   homeId: string;
   bank: Bank;
   needs: Needs;
