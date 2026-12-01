@@ -8,6 +8,7 @@ export interface Account {
   provider: 'guest' | 'email' | 'google' | 'apple';
   ageConfirmed: boolean; // 18+ declaration at sign-up
   createdAt: number;
+  email?: string;
 }
 
 export interface AuthService {
