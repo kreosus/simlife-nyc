@@ -58,52 +58,58 @@ export function CityMap({ s, livePos, selected, onSelect, onWalkTo, players, wal
         ))}
       </div>
       <svg ref={svgRef} className={`map ${follow ? 'follow' : ''}`} viewBox={box} preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of New York City. Tap the ground to walk there." onClick={groundTap}>
+        <defs>
+          <pattern id="waves" width="24" height="12" patternUnits="userSpaceOnUse"><path d="M0 6 Q6 2 12 6 T24 6" fill="none" stroke="#c4e6f8" strokeWidth="1.2" /></pattern>
+          <filter id="pinShadow" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="1.2" stdDeviation="0.9" floodColor="#1d2433" floodOpacity="0.3" /></filter>
+        </defs>
         <rect x="-300" y="-300" width="1200" height="1400" fill="var(--water)" />
+        <rect x="-300" y="-300" width="1200" height="1400" fill="url(#waves)" opacity="0.7" style={{ pointerEvents: 'none' }} />
         {city.boroughs.map(b => (
           <g key={b.id}>
-            <polygon points={b.points} fill="var(--land)" stroke="#36405a" strokeWidth="1.5" strokeLinejoin="round" />
-            <text x={b.labelX} y={b.labelY} fill="#5b6683" fontSize={follow ? 7 : zoomed ? 9 : 13} fontWeight="800" letterSpacing="1" textAnchor="middle" style={{ pointerEvents: 'none' }}>{b.name.toUpperCase()}</text>
+            <polygon points={b.points} fill="#e6dcc3" transform="translate(0 2.5)" style={{ pointerEvents: 'none' }} />
+            <polygon points={b.points} fill="var(--land)" stroke="#fff" strokeWidth="2.5" strokeLinejoin="round" />
+            <text x={b.labelX} y={b.labelY} fill="#b49d6d" fontSize={follow ? 7 : zoomed ? 9 : 13} fontWeight="800" letterSpacing="1" textAnchor="middle" style={{ pointerEvents: 'none' }}>{b.name.toUpperCase()}</text>
           </g>
         ))}
-        <polygon points="312,250 340,246 332,322 304,322" fill="#1d3b2c" />
-        <circle cx="395" cy="606" r="16" fill="#1d3b2c" />
+        <polygon points="312,250 340,246 332,322 304,322" fill="var(--park)" stroke="#9ccf7f" strokeWidth="1" />
+        <circle cx="395" cy="606" r="16" fill="var(--park)" stroke="#9ccf7f" strokeWidth="1" />
         {(city.bridges ?? []).map(b => (
           <g key={b.id} style={{ pointerEvents: 'none' }}>
-            <line x1={b.a[0]} y1={b.a[1]} x2={b.b[0]} y2={b.b[1]} stroke="#4b5470" strokeWidth={b.width} strokeLinecap="round" />
-            <line x1={b.a[0]} y1={b.a[1]} x2={b.b[0]} y2={b.b[1]} stroke="#2a3042" strokeWidth={b.width - 3} strokeLinecap="round" />
-            {zoomed && <text x={(b.a[0] + b.b[0]) / 2} y={(b.a[1] + b.b[1]) / 2 - 6} fontSize={follow ? 4.5 : 6} fill="#8b95ad" textAnchor="middle">{b.name}</text>}
+            <line x1={b.a[0]} y1={b.a[1]} x2={b.b[0]} y2={b.b[1]} stroke="#8a93a6" strokeWidth={b.width} strokeLinecap="round" />
+            <line x1={b.a[0]} y1={b.a[1]} x2={b.b[0]} y2={b.b[1]} stroke="#c9cfdb" strokeWidth={b.width - 3} strokeLinecap="round" />
+            {zoomed && <text x={(b.a[0] + b.b[0]) / 2} y={(b.a[1] + b.b[1]) / 2 - 6} fontSize={follow ? 4.5 : 6} fill="#5c6478" fontWeight="700" textAnchor="middle" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 1.5 }}>{b.name}</text>}
           </g>
         ))}
         {city.subway.map(l => (
-          <polyline key={l.id} points={l.points.map(p => p.join(',')).join(' ')} fill="none" stroke={l.color} strokeWidth={follow ? 1.5 : zoomed ? 2 : 3} strokeOpacity="0.45" strokeLinejoin="round" strokeLinecap="round" style={{ pointerEvents: 'none' }} />
+          <polyline key={l.id} points={l.points.map(p => p.join(',')).join(' ')} fill="none" stroke={l.color} strokeWidth={follow ? 1.5 : zoomed ? 2 : 3} strokeOpacity="0.55" strokeLinejoin="round" strokeLinecap="round" style={{ pointerEvents: 'none' }} />
         ))}
         {city.billboards.map(b => (
           <g key={b.id} aria-label={`Billboard: ${b.brand}`} style={{ pointerEvents: 'none' }}>
-            <rect x={b.x - 30} y={b.y - 9} width="60" height="18" rx="3" fill={b.color} opacity="0.9" />
+            <rect x={b.x - 30} y={b.y - 9} width="60" height="18" rx="4" fill={b.color} stroke="#fff" strokeWidth="1.2" filter="url(#pinShadow)" />
             <text x={b.x} y={b.y - 1} fontSize="6.5" fontWeight="800" fill="#fff" textAnchor="middle">{b.brand}</text>
             <text x={b.x} y={b.y + 6} fontSize="5" fill="#fff" textAnchor="middle">{b.line}</text>
           </g>
         ))}
         {city.places.map(p => {
           const mine = p.id === s.homeId;
-          const fill = mine ? '#f7c948' : kindColor(p.kind);
+          const fill = mine ? '#ffc83d' : kindColor(p.kind);
           const closed = !isOpen(p, s.time) && p.kind !== 'home';
           const sel = selected === p.id;
           const n = counts.get(p.id) ?? 0;
           return (
             <g key={p.id} className="pin" onClick={e => { e.stopPropagation(); onSelect(p.id); }} opacity={closed ? 0.5 : 1}>
               <circle cx={p.x} cy={p.y} r={r * 2.2} fill="transparent" />
-              <circle className="dot" cx={p.x} cy={p.y} r={sel ? r + 2 : r} fill={fill} stroke={sel ? '#fff' : '#0b0c10'} strokeWidth={sel ? 1.6 : 1} />
+              <circle className="dot" cx={p.x} cy={p.y} r={sel ? r + 2 : r} fill="#fff" stroke={fill} strokeWidth={sel ? r * 0.42 : r * 0.3} filter="url(#pinShadow)" />
               <text x={p.x} y={p.y + r * 0.38} fontSize={r * 1.05} textAnchor="middle" style={{ pointerEvents: 'none' }}>{KIND_ICON[p.kind]}</text>
               {p.id === jobPlace && <text x={p.x - r - 1} y={p.y - r + 1} fontSize={r * 0.9} textAnchor="middle">💼</text>}
               {n > 0 && !follow && (
                 <g style={{ pointerEvents: 'none' }}>
-                  <circle cx={p.x + r} cy={p.y - r} r={zoomed ? 4.5 : 5.5} fill="#a78bfa" stroke="#0b0c10" strokeWidth="0.8" />
-                  <text x={p.x + r} y={p.y - r + (zoomed ? 1.6 : 2)} fontSize={zoomed ? 5.5 : 6.5} fontWeight="800" fill="#0b0c10" textAnchor="middle">{n}</text>
+                  <circle cx={p.x + r} cy={p.y - r} r={zoomed ? 4.5 : 5.5} fill="#9b6bff" stroke="#fff" strokeWidth="0.9" />
+                  <text x={p.x + r} y={p.y - r + (zoomed ? 1.6 : 2)} fontSize={zoomed ? 5.5 : 6.5} fontWeight="800" fill="#fff" textAnchor="middle">{n}</text>
                 </g>
               )}
               {(sel || zoomed) && (
-                <text x={p.x} y={p.y + r + (follow ? 5.5 : zoomed ? 7 : 11)} fontSize={follow ? 4.6 : zoomed ? 6 : 10} fill="#e5e7eb" textAnchor="middle" fontWeight="600" style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: '#0b0c10', strokeWidth: 2 }}>{p.name}</text>
+                <text x={p.x} y={p.y + r + (follow ? 5.5 : zoomed ? 7 : 11)} fontSize={follow ? 4.6 : zoomed ? 6 : 10} fill="#1d2433" textAnchor="middle" fontWeight="800" style={{ pointerEvents: 'none', paintOrder: 'stroke', stroke: '#fff', strokeWidth: 2.2 }}>{p.name}</text>
               )}
             </g>
           );
@@ -123,16 +129,16 @@ export function CityMap({ s, livePos, selected, onSelect, onWalkTo, players, wal
             return (
               <g key={pl.id} className="bot" style={{ transform: `translate(${x}px, ${y}px)`, transition: `transform ${dur}s ease-in-out` }}>
                 <circle r={follow ? 2.6 : 3.4} fill={SKIN[pl.appearance.skin % SKIN.length]} stroke={OUTFIT_RING[pl.appearance.outfit] ?? '#888'} strokeWidth={follow ? 1.1 : 1.4} />
-                {follow && <text y={-4.5} fontSize="3.6" fill="#c4b5fd" textAnchor="middle" style={{ paintOrder: 'stroke', stroke: '#0b0c10', strokeWidth: 1 }}>{pl.name}</text>}
+                {follow && <text y={-4.5} fontSize="3.6" fill="#6b3fd6" fontWeight="800" textAnchor="middle" style={{ paintOrder: 'stroke', stroke: '#fff', strokeWidth: 1 }}>{pl.name}</text>}
               </g>
             );
           })}
         </g>
         {/* you */}
         <g style={{ pointerEvents: 'none' }}>
-          <ellipse cx={livePos.x} cy={livePos.y} rx={avatarSize * 0.45} ry={avatarSize * 0.15} fill="#000" opacity="0.35" />
+          <ellipse cx={livePos.x} cy={livePos.y} rx={avatarSize * 0.45} ry={avatarSize * 0.15} fill="#1d2433" opacity="0.25" />
           {!walking && (
-            <circle cx={livePos.x} cy={livePos.y} r={avatarSize * 0.6} fill="none" stroke="#f7c948" strokeWidth={follow ? 1 : 1.8}>
+            <circle cx={livePos.x} cy={livePos.y} r={avatarSize * 0.6} fill="none" stroke="#ffb400" strokeWidth={follow ? 1 : 1.8}>
               <animate attributeName="r" values={`${avatarSize * 0.4};${avatarSize * 0.8};${avatarSize * 0.4}`} dur="1.6s" repeatCount="indefinite" />
               <animate attributeName="opacity" values="1;0.2;1" dur="1.6s" repeatCount="indefinite" />
             </circle>

@@ -14,15 +14,15 @@ import { CityMap } from './CityMap';
 import { Avatar } from './Avatar';
 import { Phone } from './Phone';
 import { writeSave } from './Game';
-import { KIND_ICON, MODE_ICON } from './places';
+import { KIND_ICON, MODE_ICON, kindTint } from './places';
 
-const NEED_META: Record<NeedKey, { label: string; color: string }> = {
-  hunger: { label: 'Hunger', color: 'var(--hunger)' },
-  energy: { label: 'Energy', color: 'var(--energy)' },
-  fun: { label: 'Fun', color: 'var(--fun)' },
-  social: { label: 'Social', color: 'var(--social)' },
-  hygiene: { label: 'Hygiene', color: 'var(--hygiene)' },
-  bladder: { label: 'Bladder', color: 'var(--bladder)' },
+const NEED_META: Record<NeedKey, { label: string; color: string; icon: string }> = {
+  hunger: { label: 'Hunger', color: 'var(--hunger)', icon: '🍔' },
+  energy: { label: 'Energy', color: 'var(--energy)', icon: '⚡' },
+  fun: { label: 'Fun', color: 'var(--fun)', icon: '🎮' },
+  social: { label: 'Social', color: 'var(--social)', icon: '💬' },
+  hygiene: { label: 'Hygiene', color: 'var(--hygiene)', icon: '🚿' },
+  bladder: { label: 'Bladder', color: 'var(--bladder)', icon: '🚽' },
 };
 
 interface Toast extends GameEvent { id: number }
@@ -90,6 +90,7 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   const padVec = useRef<Vec>({ x: 0, y: 0 });
   const walkTarget = useRef<Vec | null>(null);
   const [walking, setWalking] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(true);
   const walkingRef = useRef(false);
 
   const pushToasts = useCallback((events: GameEvent[]) => {
@@ -193,6 +194,10 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
     if (!walkingRef.current) { liveRef.current = s.pos; setLive(s.pos); }
   }, [s.pos.x, s.pos.y]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Map-centric: tuck the panel away while walking, bring it back on arrival.
+  useEffect(() => { if (walking) setSheetOpen(false); }, [walking]);
+  useEffect(() => { if (!s.onStreet) setSheetOpen(true); }, [s.locationId, s.onStreet]);
+
   const startWalk = useCallback((to: Vec) => {
     if (!isWalkable(sRef.current.cityId, to.x, to.y)) { pushToasts([{ tone: 'bad', text: "That's water. Tap land, or take the subway." }]); return; }
     walkTarget.current = to;
@@ -218,50 +223,61 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   const m = mood(s);
   const unread = s.threads.reduce((a, t) => a + t.unread, 0);
   const here = placeById(s, s.locationId);
+  const job = s.job ? careerById(s, s.job.careerId).titles[s.job.level - 1] : null;
   const target = selected && (selected !== s.locationId || s.onStreet) ? placeById(s, selected) : null;
 
   return (
     <div className="app game">
-      <header className="hud">
-        <div className="row">
-          <button className="btn ghost" style={{ padding: 0, border: 0 }} onClick={() => setPhoneApp('profile')} aria-label="Profile">
-            <Avatar a={s.player.appearance} size={30} />
-          </button>
-          <div className="grow">
-            <div className={`cash ${s.bank.cash < 0 ? 'neg' : ''}`}>{money(Math.floor(s.bank.cash))}</div>
-            <div className="tiny muted">{c.label} · {c.month}, week {c.week + 1} · {w.icon} {w.tempF}°F</div>
+      <div className="map-area" style={{ ['--hud-h' as string]: '156px' } as React.CSSProperties}>
+        <CityMap s={s} livePos={live} walking={walking} selected={selected ?? (s.onStreet ? null : s.locationId)} onSelect={id => { setSelected(id); setSheetOpen(true); }} onWalkTo={(x, y) => startWalk({ x, y })} players={players} />
+        <header className="hud">
+          <div className="hud-top">
+            <button className="hud-card who" onClick={() => setPhoneApp('profile')} aria-label="Profile">
+              <span className="face">
+                <Avatar a={s.player.appearance} size={40} />
+                <i className="mood-dot" style={{ background: m < 40 ? 'var(--bad)' : m >= 70 ? 'var(--good)' : 'var(--accent)' }} />
+              </span>
+              <span className="grow">
+                <div className="nm">{s.player.name}</div>
+                <div className="sub">{job ? job : 'Job hunting'} · {moodLabel(m)}</div>
+              </span>
+            </button>
+            <div className="hud-card cash-pill">
+              <div className={`cash ${s.bank.cash < 0 ? 'neg' : ''}`}><span className="coin">$</span>{money(Math.floor(s.bank.cash))}</div>
+              <div className="clock">{c.label} · {w.icon} {w.tempF}°</div>
+            </div>
           </div>
-          <div className="stack" style={{ gap: 4, alignItems: 'flex-end' }}>
-            <div className="speed" role="group" aria-label="Game speed">
+          <div className="hud-row2">
+            <div className="hud-card needs">
+              {NEED_KEYS.map(k => {
+                const v = Math.round(s.needs[k]);
+                const low = v < 25;
+                const C = 2 * Math.PI * 15;
+                return (
+                  <div key={k} className={`need ${low ? 'low' : ''}`} title={`${NEED_META[k].label}: ${v}`}>
+                    <div className="ring">
+                      <svg viewBox="0 0 38 38" aria-hidden>
+                        <circle cx="19" cy="19" r="15" fill="#fff" stroke="var(--line)" strokeWidth="5" />
+                        <circle cx="19" cy="19" r="15" fill="none" stroke={low ? 'var(--bad)' : NEED_META[k].color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${(C * v) / 100} ${C}`} style={{ transition: 'stroke-dasharray 0.4s' }} />
+                      </svg>
+                      <span className="ic">{NEED_META[k].icon}</span>
+                    </div>
+                    <span className="lbl">{NEED_META[k].label}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="hud-card speed" role="group" aria-label="Game speed">
               {[0, 1, 2, 4].map(x => <button key={x} className={speed === x ? 'on' : ''} onClick={() => setSpeed(x)}>{x === 0 ? '❚❚' : `${x}x`}</button>)}
             </div>
-            <span className="tiny muted">Mood: <b style={{ color: m < 40 ? 'var(--bad)' : m >= 70 ? 'var(--good)' : 'var(--text)' }}>{moodLabel(m)}</b></span>
           </div>
-          <button className="fab" onClick={() => setPhoneApp(null)} aria-label="Open phone">
-            📱{unread > 0 && <span className="badge">{unread}</span>}
-          </button>
-        </div>
-        <div className="needs">
-          {NEED_KEYS.map(k => {
-            const v = Math.round(s.needs[k]);
-            return (
-              <div key={k} className={`need ${v < 25 ? 'low' : ''}`} title={`${NEED_META[k].label}: ${v}`}>
-                <div className="lbl"><span>{NEED_META[k].label}</span></div>
-                <div className="bar"><i style={{ width: `${v}%`, background: v < 25 ? 'var(--bad)' : NEED_META[k].color }} /></div>
-              </div>
-            );
-          })}
-        </div>
-      </header>
-
-      <div className="map-area">
-        <CityMap s={s} livePos={live} walking={walking} selected={selected ?? (s.onStreet ? null : s.locationId)} onSelect={id => setSelected(id)} onWalkTo={(x, y) => startWalk({ x, y })} players={players} />
+        </header>
         <Pad vec={padVec} />
         <span className="walk-hint tiny muted">Pad, arrow keys / WASD, or tap to walk</span>
       </div>
 
-      <section className="sheet">
-        <div className="handle" />
+      <section className={`sheet ${sheetOpen ? '' : 'collapsed'}`}>
+        <button className="handle" onClick={() => setSheetOpen(o => !o)} aria-label={sheetOpen ? 'Collapse panel' : 'Expand panel'} />
         {target ? (
           <Destination s={s} placeId={target.id} players={players} onBack={() => setSelected(null)} livePos={live}
             onWalk={() => startWalk({ x: target.x, y: target.y })}
@@ -271,6 +287,14 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
             bump={() => setRoomVersion(v => v + 1)} openPhone={setPhoneApp} toast={pushToasts} />
         )}
       </section>
+
+      <nav className="dock" aria-label="Quick menu">
+        <button className={sheetOpen ? 'on' : ''} onClick={() => { setSelected(null); setSheetOpen(o => !o); }}><span className="di">📍</span>Here</button>
+        <button onClick={() => setPhoneApp('jobs')}><span className="di">💼</span>Jobs</button>
+        <button className="phone-btn" onClick={() => setPhoneApp(null)} aria-label="Open phone"><span className="di">📱</span>Phone{unread > 0 && <span className="badge">{unread}</span>}</button>
+        <button onClick={() => setPhoneApp('bank')}><span className="di">🏦</span>Bank</button>
+        <button onClick={() => setPhoneApp('leaders')}><span className="di">🏆</span>Top 100</button>
+      </nav>
 
       {phoneApp !== false && (
         <Phone s={s} app={phoneApp} setApp={setPhoneApp} update={update} apply={apply} account={account} players={players}
@@ -296,8 +320,8 @@ function Destination({ s, placeId, players, onBack, onGo, onWalk, livePos }: { s
   const n = players.filter(x => x.placeId === placeId && x.status !== 'sleeping').length;
   return (
     <div className="stack">
-      <div className="row">
-        <span style={{ fontSize: 28 }}>{KIND_ICON[p.kind]}</span>
+      <div className="place-head">
+        <span className="badge-ic" style={{ background: kindTint(p.kind) }}>{KIND_ICON[p.kind]}</span>
         <div className="grow">
           <h3>{p.name}</h3>
           <div className="tiny muted">{p.hood} · {p.kind === 'home' ? (home ? `${money(home.rent)}/week` : '') : open ? <span className="good">Open now</span> : <span className="bad">Closed</span>}{p.open && p.kind !== 'home' ? ` · ${fmtHours(p.open)}` : ''}</div>
@@ -315,7 +339,7 @@ function Destination({ s, placeId, players, onBack, onGo, onWalk, livePos }: { s
         🚶 Walk there yourself (about {walkMin} game min)
       </button>
       {!canWalk && <div className="tiny muted">Water in the way on a straight line. Steer with the pad across a bridge, or ride.</div>}
-      <span className="tiny muted">OR SKIP AHEAD</span>
+      <span className="section-label">OR SKIP AHEAD</span>
       <div className="quotes">
         {quotes.map(q => (
           <button key={q.mode} className="btn action" disabled={!q.available || q.cost > s.bank.cash} onClick={() => onGo(q.mode)}>
@@ -346,11 +370,11 @@ function Street({ s, onWalkPlace }: { s: GameState; onWalkPlace: (id: string) =>
   const hood = nearestPlace(s).place.hood;
   return (
     <div className="stack">
-      <div className="row">
-        <span style={{ fontSize: 28 }}>🚶</span>
+      <div className="place-head">
+        <span className="badge-ic" style={{ background: '#e3efff' }}>🚶</span>
         <div className="grow"><h3>On the street</h3><div className="tiny muted">{hood} · walk into a place to do things there</div></div>
       </div>
-      <span className="tiny muted">NEARBY</span>
+      <span className="section-label">NEARBY</span>
       <div className="list">
         {near.map(({ p, d }) => (
           <div key={p.id} className="li row">
@@ -401,8 +425,8 @@ function AtPlace({ s, players, update, account, roomVersion, bump, openPhone, to
 
   return (
     <div className="stack">
-      <div className="row">
-        <span style={{ fontSize: 28 }}>{KIND_ICON[p.kind]}</span>
+      <div className="place-head">
+        <span className="badge-ic" style={{ background: kindTint(p.kind) }}>{KIND_ICON[p.kind]}</span>
         <div className="grow">
           <h3>{p.name}</h3>
           <div className="tiny muted">{p.hood}{p.open && p.kind !== 'home' ? ` · ${fmtHours(p.open)}` : ''}{mine ? ' · Your home' : ''}</div>
@@ -428,7 +452,7 @@ function AtPlace({ s, players, update, account, roomVersion, bump, openPhone, to
 
       {hustles.length > 0 && (
         <div className="stack">
-          <span className="tiny muted">SIDE HUSTLES</span>
+          <span className="section-label">SIDE HUSTLES</span>
           <div className="actions">
             {hustles.map(h => {
               const cd = (s.cooldowns[h.id] ?? 0) > s.time;
@@ -445,7 +469,7 @@ function AtPlace({ s, players, update, account, roomVersion, bump, openPhone, to
 
       {acts.length > 0 && (
         <div className="stack">
-          <span className="tiny muted">DO SOMETHING</span>
+          <span className="section-label">DO SOMETHING</span>
           <div className="actions">
             {acts.map(({ action, ok, why }) => (
               <button key={action.id} className="btn action" disabled={!ok} onClick={() => update(st => doAction(st, action.id))}>
@@ -460,7 +484,7 @@ function AtPlace({ s, players, update, account, roomVersion, bump, openPhone, to
 
       {social && (
         <div className="stack">
-          <span className="tiny muted">WHO'S HERE ({visible.length}) · simulated players until multiplayer goes live</span>
+          <span className="section-label">WHO'S HERE ({visible.length}) · simulated players until multiplayer goes live</span>
           {visible.length > 0 ? (
             <div className="people">
               {visible.map(x => (
