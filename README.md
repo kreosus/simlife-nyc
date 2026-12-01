@@ -1,0 +1,54 @@
+# SimLife NYC
+
+An original 18+ browser life sim set in a stylized New York City. Rent is due every Friday, the subway is usually on time, and the city never sleeps.
+
+Version 0.1 is a single-player preview of the core loop. Multiplayer, real payments and server-side moderation sit behind interfaces so they can be wired next.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm test           # game rule tests (Node 22+)
+npm run build      # production build
+```
+
+Deploy: import the repository in Vercel. No environment variables are needed for v0.1.
+
+## What's in v0.1
+
+- **Account gate:** guest account with an 18+ declaration and community rules.
+- **Character creation:** body type, skin tone, hairstyle and color, outfit style; 2 to 3 traits; a Big Dream; the background lottery (Trust Fund vs From the Bottom).
+- **Six needs:** Hunger, Energy, Fun, Social, Hygiene, Bladder decay every game hour. Mood affects job pay; critical needs block shifts; accidents and passing out happen.
+- **Housing and rent:** nine homes from a shelter bed to a Midtown penthouse. Rent and loan payments charge every Friday at 9 AM; late fees; eviction after three missed weeks.
+- **Jobs:** 20 careers with 5 levels each, promotions gated by shifts and skills, tips, plus side hustles (busking, sneaker flips, tutoring).
+- **Map and transport:** stylized five-borough map with 43 places, subway lines and billboards. Walk, subway, bus or taxi with different time and cost; subway delays, rush hour and weather surge.
+- **Phone hub:** Jobs, Messages, Bank, Property, Map, Shop, Food delivery, Big Apple 100 leaderboard, The Stoop news feed, Invite, Me, Settings.
+- **Simulated city:** 40 simulated players follow daily schedules, show up at venues, chat and emote, and fill the leaderboard.
+- **Safety:** chat filter blocks slurs, phone numbers, emails and offers to trade City Bucks for real money; report and mute; transfers are capped and locked for new characters.
+
+Time: at 1x, one real minute is one game hour. Each game week is one calendar month, so seasons and weather turn as you play.
+
+## Code map
+
+| Path | What it is |
+| --- | --- |
+| `lib/game/engine.ts` | All game rules as pure functions (no React, no browser APIs) so the server can reuse them |
+| `lib/game/types.ts`, `lib/game/city.ts` | Game state and the city-package shape |
+| `lib/game/data/nyc.ts` | New York: places, homes, careers, actions, traits, dreams, subway, billboards, slang, headlines |
+| `lib/services/` | Interfaces plus local stand-ins: `auth`, `multiplayer`, `payments`, `moderation`. Swap implementations in `services/index.ts` |
+| `components/` | Screens: age gate, creation, game screen, map, phone and apps |
+| `tests/engine.test.ts` | Rule tests: rent, eviction, jobs, promotions, travel, purchases, transfers, chat filter |
+
+## Adding a city
+
+Write another `CityPackage` (see `lib/game/city.ts`) and register it in `CITIES` in `engine.ts`. The engine and screens read everything from the package.
+
+## Next up
+
+1. v0.2: real sign-in, server-side saves and a money ledger.
+2. v0.3: shared city over a realtime server (rooms per neighborhood), chat, friends, live leaderboard, moderation queue.
+3. v0.4: dating, crews, parties, community events.
+4. v0.5: live currency packs through a payment provider webhook, billboard campaigns, property, cars.
+
+Design doc: see the project thread.
