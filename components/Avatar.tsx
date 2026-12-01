@@ -28,14 +28,14 @@ function hair(style: number, color: string) {
   }
 }
 
-export function Avatar({ a, size = 64, title }: { a: Appearance; size?: number; title?: string }) {
+export function Avatar({ a, size = 64, title, x, y }: { a: Appearance; size?: number; title?: string; x?: number; y?: number }) {
   const skin = SKIN[a.skin % SKIN.length];
   const hc = HAIR_COLORS[a.hairColor % HAIR_COLORS.length];
   const o = OUTFIT_COLORS[a.outfit] ?? OUTFIT_COLORS.casual;
   const w = { slim: 30, average: 36, athletic: 42, curvy: 40 }[a.body] ?? 36;
   const hip = a.body === 'curvy' ? 44 : w - 4;
   return (
-    <svg width={size} height={size * 1.3} viewBox="0 0 100 130" role="img" aria-label={title ?? 'Avatar'}>
+    <svg x={x} y={y} width={size} height={size * 1.3} viewBox="0 0 100 130" role="img" aria-label={title ?? 'Avatar'}>
       {/* legs */}
       <path d={`M${50 - hip / 2} 92 L${50 - hip / 2 + 2} 128 L48 128 L50 100 L52 128 L${50 + hip / 2 - 2} 128 L${50 + hip / 2} 92 Z`} fill={o.bottom} />
       {/* torso */}

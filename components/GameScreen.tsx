@@ -5,8 +5,11 @@ import type { Account, PresencePlayer, RoomMessage } from '@/lib/services/types'
 import {
   tick, clock, weather, money, mood, moodLabel, placeById, homeByPlace, careerById, payFor, isOpen, fmtHours,
   availableActions, doAction, travelQuotes, travel, shiftStatus, workShift, hustlesHere, doHustle, NEED_KEYS,
+  isWalkable, walkTo, nearestPlace,
 } from '@/lib/game/engine';
 import { services } from '@/lib/services';
+import { getCity } from '@/lib/game/engine';
+const getCityPlaces = (s: GameState) => getCity(s.cityId).places;
 import { CityMap } from './CityMap';
 import { Avatar } from './Avatar';
 import { Phone } from './Phone';
@@ -23,6 +26,53 @@ const NEED_META: Record<NeedKey, { label: string; color: string }> = {
 };
 
 interface Toast extends GameEvent { id: number }
+type Vec = { x: number; y: number };
+
+const WALK_SPEED = 38; // map units per real second
+
+/** True when a straight walk from a to b stays on land or bridges. */
+export function straightWalkable(cityId: string, a: Vec, b: Vec) {
+  const n = Math.max(8, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 2));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    if (!isWalkable(cityId, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return false;
+  }
+  return true;
+}
+
+const KEYMAP: Record<string, 'up' | 'down' | 'left' | 'right'> = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+};
+
+/** On-screen control pad for phones: press and drag anywhere on it to walk in that direction. */
+function Pad({ vec }: { vec: React.MutableRefObject<Vec> }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState<Vec>({ x: 0, y: 0 });
+  const down = useRef(false);
+  const set = (e: React.PointerEvent) => {
+    const r = ref.current!.getBoundingClientRect();
+    let dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
+    let dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+    const m = Math.hypot(dx, dy);
+    if (m > 1) { dx /= m; dy /= m; }
+    if (m < 0.18) { dx = 0; dy = 0; }
+    vec.current = { x: dx, y: dy };
+    setKnob({ x: dx * 34, y: dy * 34 });
+  };
+  const end = () => { down.current = false; vec.current = { x: 0, y: 0 }; setKnob({ x: 0, y: 0 }); };
+  const dir = (k: 'up' | 'down' | 'left' | 'right') =>
+    (k === 'up' && knob.y < -12) || (k === 'down' && knob.y > 12) || (k === 'left' && knob.x < -12) || (k === 'right' && knob.x > 12) ? 'on' : '';
+  return (
+    <div ref={ref} className="pad" role="application" aria-label="Control pad. Press and drag to walk."
+      onPointerDown={e => { down.current = true; ref.current!.setPointerCapture(e.pointerId); set(e); }}
+      onPointerMove={e => { if (down.current) set(e); }}
+      onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}>
+      <span /><span className={dir('up')}>▲</span><span />
+      <span className={dir('left')}>◀</span><i className="knob" style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }} /><span className={dir('right')}>▶</span>
+      <span /><span className={dir('down')}>▼</span><span />
+    </div>
+  );
+}
 
 export function GameScreen({ initial, account, onReset, onSignOut }: { initial: GameState; account: Account; onReset: () => void; onSignOut: () => void }) {
   const [s, setS] = useState(initial);
@@ -34,6 +84,13 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   const [roomVersion, setRoomVersion] = useState(0);
   const toastId = useRef(0);
   const mp = services().multiplayer;
+  const [live, setLive] = useState<Vec>(initial.pos);
+  const liveRef = useRef<Vec>(initial.pos);
+  const keys = useRef(new Set<string>());
+  const padVec = useRef<Vec>({ x: 0, y: 0 });
+  const walkTarget = useRef<Vec | null>(null);
+  const [walking, setWalking] = useState(false);
+  const walkingRef = useRef(false);
 
   const pushToasts = useCallback((events: GameEvent[]) => {
     if (!events.length) return;
@@ -62,6 +119,86 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
     return () => clearInterval(id);
   }, [speed, apply, mp]);
 
+  // Free walking: keyboard, control pad, or tap-to-walk, at a steady pace.
+  useEffect(() => {
+    let raf = 0, last = performance.now(), lastCommit = 0, blockedUntil = 0;
+    const commit = (now: number) => {
+      lastCommit = now;
+      const r = walkTo(sRef.current, liveRef.current.x, liveRef.current.y);
+      if (!r.ok) {
+        blockedUntil = now + 1500;
+        walkTarget.current = null;
+        liveRef.current = sRef.current.pos;
+        setLive(liveRef.current);
+      }
+      apply(r);
+    };
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      let vx = 0, vy = 0;
+      const k = keys.current;
+      if (k.has('left')) vx -= 1;
+      if (k.has('right')) vx += 1;
+      if (k.has('up')) vy -= 1;
+      if (k.has('down')) vy += 1;
+      if (!vx && !vy) { vx = padVec.current.x; vy = padVec.current.y; }
+      if (vx || vy) walkTarget.current = null;
+      else if (walkTarget.current) {
+        const dx = walkTarget.current.x - liveRef.current.x, dy = walkTarget.current.y - liveRef.current.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 0.6) walkTarget.current = null;
+        else { const step = Math.min(1, d / (WALK_SPEED * dt)); vx = (dx / d) * step; vy = (dy / d) * step; }
+      }
+      const mag = Math.hypot(vx, vy);
+      const moving = mag > 0.05 && now > blockedUntil;
+      if (moving) {
+        if (mag > 1) { vx /= mag; vy /= mag; }
+        const p = liveRef.current;
+        const cid = sRef.current.cityId;
+        let nx = p.x + vx * WALK_SPEED * dt, ny = p.y + vy * WALK_SPEED * dt;
+        if (!isWalkable(cid, nx, ny)) {
+          if (isWalkable(cid, nx, p.y)) ny = p.y;
+          else if (isWalkable(cid, p.x, ny)) nx = p.x;
+          else {
+            nx = p.x; ny = p.y;
+            if (walkTarget.current) { walkTarget.current = null; pushToasts([{ tone: 'bad', text: 'Water ahead. Cross on a bridge or take the subway.' }]); }
+          }
+        }
+        liveRef.current = { x: nx, y: ny };
+        setLive(liveRef.current);
+      }
+      if (moving !== walkingRef.current) { walkingRef.current = moving; setWalking(moving); }
+      if ((moving && now - lastCommit > 200) || (!moving && lastCommit && now - lastCommit > 200 && (liveRef.current.x !== sRef.current.pos.x || liveRef.current.y !== sRef.current.pos.y))) commit(now);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [apply, pushToasts]);
+
+  // Keyboard: arrows or WASD.
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement | null; return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'); };
+    const kd = (e: KeyboardEvent) => { const d = KEYMAP[e.code]; if (!d || typing(e)) return; e.preventDefault(); keys.current.add(d); };
+    const ku = (e: KeyboardEvent) => { const d = KEYMAP[e.code]; if (d) keys.current.delete(d); };
+    const clear = () => keys.current.clear();
+    window.addEventListener('keydown', kd);
+    window.addEventListener('keyup', ku);
+    window.addEventListener('blur', clear);
+    return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('blur', clear); };
+  }, []);
+
+  // Jumps made by the subway, taxi or bus move the avatar too.
+  useEffect(() => {
+    if (!walkingRef.current) { liveRef.current = s.pos; setLive(s.pos); }
+  }, [s.pos.x, s.pos.y]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const startWalk = useCallback((to: Vec) => {
+    if (!isWalkable(sRef.current.cityId, to.x, to.y)) { pushToasts([{ tone: 'bad', text: "That's water. Tap land, or take the subway." }]); return; }
+    walkTarget.current = to;
+    setSelected(null);
+  }, [pushToasts]);
+
   // Autosave every few seconds.
   const lastSave = useRef(0);
   useEffect(() => {
@@ -81,7 +218,7 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   const m = mood(s);
   const unread = s.threads.reduce((a, t) => a + t.unread, 0);
   const here = placeById(s, s.locationId);
-  const target = selected && selected !== s.locationId ? placeById(s, selected) : null;
+  const target = selected && (selected !== s.locationId || s.onStreet) ? placeById(s, selected) : null;
 
   return (
     <div className="app game">
@@ -117,15 +254,20 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
         </div>
       </header>
 
-      <CityMap s={s} selected={selected ?? s.locationId} onSelect={id => setSelected(id)} players={players} />
+      <div className="map-area">
+        <CityMap s={s} livePos={live} walking={walking} selected={selected ?? (s.onStreet ? null : s.locationId)} onSelect={id => setSelected(id)} onWalkTo={(x, y) => startWalk({ x, y })} players={players} />
+        <Pad vec={padVec} />
+        <span className="walk-hint tiny muted">Pad, arrow keys / WASD, or tap to walk</span>
+      </div>
 
       <section className="sheet">
         <div className="handle" />
         {target ? (
-          <Destination s={s} placeId={target.id} players={players} onBack={() => setSelected(null)}
+          <Destination s={s} placeId={target.id} players={players} onBack={() => setSelected(null)} livePos={live}
+            onWalk={() => startWalk({ x: target.x, y: target.y })}
             onGo={mode => { if (update(st => travel(st, target.id, mode))) setSelected(null); }} />
         ) : (
-          <Here s={s} players={players.filter(p => p.placeId === here.id)} update={update} account={account} roomVersion={roomVersion}
+          <Here s={s} onWalkPlace={id => { const pl = placeById(s, id); startWalk({ x: pl.x, y: pl.y }); }} players={players.filter(p => p.placeId === here.id)} update={update} account={account} roomVersion={roomVersion}
             bump={() => setRoomVersion(v => v + 1)} openPhone={setPhoneApp} toast={pushToasts} />
         )}
       </section>
@@ -143,8 +285,10 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   );
 }
 
-function Destination({ s, placeId, players, onBack, onGo }: { s: GameState; placeId: string; players: PresencePlayer[]; onBack: () => void; onGo: (m: 'walk' | 'subway' | 'bus' | 'taxi') => void }) {
+function Destination({ s, placeId, players, onBack, onGo, onWalk, livePos }: { s: GameState; placeId: string; players: PresencePlayer[]; onBack: () => void; onGo: (m: 'walk' | 'subway' | 'bus' | 'taxi') => void; onWalk: () => void; livePos: Vec }) {
   const p = placeById(s, placeId);
+  const canWalk = straightWalkable(s.cityId, livePos, p);
+  const walkMin = Math.round(Math.hypot(p.x - livePos.x, p.y - livePos.y) / 2.2);
   const quotes = travelQuotes(s, placeId);
   const open = isOpen(p, s.time);
   const home = homeByPlace(s, placeId);
@@ -167,6 +311,11 @@ function Destination({ s, placeId, players, onBack, onGo }: { s: GameState; plac
         {n > 0 && <span className="pill">🟣 {n} player{n > 1 ? 's' : ''} here</span>}
         {home && p.id !== s.homeId && <span className="pill">For rent · Property app</span>}
       </div>
+      <button className="btn primary" disabled={!canWalk || s.needs.energy < 3} onClick={onWalk}>
+        🚶 Walk there yourself (about {walkMin} game min)
+      </button>
+      {!canWalk && <div className="tiny muted">Water in the way on a straight line. Steer with the pad across a bridge, or ride.</div>}
+      <span className="tiny muted">OR SKIP AHEAD</span>
       <div className="quotes">
         {quotes.map(q => (
           <button key={q.mode} className="btn action" disabled={!q.available || q.cost > s.bank.cash} onClick={() => onGo(q.mode)}>
@@ -180,7 +329,42 @@ function Destination({ s, placeId, players, onBack, onGo }: { s: GameState; plac
   );
 }
 
-function Here({ s, players, update, account, roomVersion, bump, openPhone, toast }: {
+function Here({ s, players, update, account, roomVersion, bump, openPhone, toast, onWalkPlace }: {
+  onWalkPlace: (id: string) => void;
+  s: GameState; players: PresencePlayer[]; update: (fn: (st: GameState) => Result) => boolean; account: Account;
+  roomVersion: number; bump: () => void; openPhone: (a: string) => void; toast: (e: GameEvent[]) => void;
+}) {
+  if (s.onStreet) return <Street s={s} onWalkPlace={onWalkPlace} />;
+  return <AtPlace s={s} players={players} update={update} account={account} roomVersion={roomVersion} bump={bump} openPhone={openPhone} toast={toast} />;
+}
+
+function Street({ s, onWalkPlace }: { s: GameState; onWalkPlace: (id: string) => void }) {
+  const near = getCityPlaces(s)
+    .map(p => ({ p, d: Math.hypot(p.x - s.pos.x, p.y - s.pos.y) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 4);
+  const hood = nearestPlace(s).place.hood;
+  return (
+    <div className="stack">
+      <div className="row">
+        <span style={{ fontSize: 28 }}>🚶</span>
+        <div className="grow"><h3>On the street</h3><div className="tiny muted">{hood} · walk into a place to do things there</div></div>
+      </div>
+      <span className="tiny muted">NEARBY</span>
+      <div className="list">
+        {near.map(({ p, d }) => (
+          <div key={p.id} className="li row">
+            <span>{KIND_ICON[p.kind]}</span>
+            <div className="grow small"><b>{p.name}</b><div className="tiny muted">{p.hood} · about {Math.max(1, Math.round(d / 2.2))} min walk{!isOpen(p, s.time) && p.kind !== 'home' ? ' · closed' : ''}</div></div>
+            <button className="btn small" onClick={() => onWalkPlace(p.id)}>Walk</button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AtPlace({ s, players, update, account, roomVersion, bump, openPhone, toast }: {
   s: GameState; players: PresencePlayer[]; update: (fn: (st: GameState) => Result) => boolean; account: Account;
   roomVersion: number; bump: () => void; openPhone: (a: string) => void; toast: (e: GameEvent[]) => void;
 }) {

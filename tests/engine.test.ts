@@ -117,3 +117,38 @@ test('clock labels', () => {
   assert.equal(clock(8 * HOUR).label, 'Mon 8:00 AM');
   assert.equal(clock(4 * DAY + 21 * HOUR + 30).label, 'Fri 9:30 PM');
 });
+
+import { walkTo, isWalkable, migrate } from '../lib/game/engine.ts';
+
+test('walking moves you, spends time, and enters places', () => {
+  let s = base();
+  s.locationId = 'stmarks_slice'; s.pos = { x: 284, y: 466 };
+  const t0 = s.time;
+  s = walkTo(s, 284, 445).state; // halfway-ish toward EV apartment, off any place
+  assert.equal(s.onStreet, true);
+  s = walkTo(s, 297, 452).state; // EV one-bedroom
+  assert.equal(s.onStreet, false);
+  assert.equal(s.locationId, 'home_eastvillage');
+  assert.ok(s.time > t0);
+});
+
+test('water blocks walking, bridges do not', () => {
+  assert.equal(isWalkable('nyc', 300, 510), false); // East River
+  assert.equal(isWalkable('nyc', 300, 532), true);  // on the Brooklyn Bridge
+  const r = walkTo(base(), 100, 100);
+  assert.equal(r.ok, false);
+});
+
+test('actions are off while on the street', () => {
+  let s = base();
+  s = walkTo(s, s.pos.x + 15, s.pos.y + 3).state;
+  assert.equal(s.onStreet, true);
+  assert.equal(doAction(s, 'shower').ok, false);
+});
+
+test('old saves get a map position', () => {
+  const s = base() as Partial<GameState>;
+  delete s.pos; delete (s as { onStreet?: boolean }).onStreet;
+  const m = migrate(s as GameState);
+  assert.equal(m.pos.x, 452);
+});

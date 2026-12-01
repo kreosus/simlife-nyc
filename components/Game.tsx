@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import type { GameState } from '@/lib/game/types';
+import { migrate } from '@/lib/game/engine';
 import type { Account } from '@/lib/services/types';
 import { services } from '@/lib/services';
 import { AgeGate } from './AgeGate';
@@ -10,7 +11,7 @@ import { GameScreen } from './GameScreen';
 export const SAVE_KEY = 'simlife-nyc-save-v1';
 
 export function loadSave(): GameState | null {
-  try { const raw = localStorage.getItem(SAVE_KEY); return raw ? (JSON.parse(raw) as GameState) : null; } catch { return null; }
+  try { const raw = localStorage.getItem(SAVE_KEY); return raw ? migrate(JSON.parse(raw) as GameState) : null; } catch { return null; }
 }
 export function writeSave(s: GameState) {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* storage full or blocked */ }

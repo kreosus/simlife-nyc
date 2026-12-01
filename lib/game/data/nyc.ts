@@ -170,6 +170,13 @@ export const NYC: CityPackage = {
     { id: 'yellow', name: 'Coney Express', color: '#f2b705', points: [[316, 410], [297, 452], [263, 480], [362, 578], [395, 606], [420, 708]] },
     { id: 'blue', name: 'Queensboro Link', color: '#2f6fde', points: [[324, 364], [398, 368], [404, 330]] },
   ],
+  bridges: [
+    { id: 'brooklyn', name: 'Brooklyn Bridge', a: [262, 540], b: [332, 524], width: 8 },
+    { id: 'williamsburg', name: 'Williamsburg Bridge', a: [294, 462], b: [368, 490], width: 8 },
+    { id: 'queensboro', name: 'Queensboro Bridge', a: [334, 362], b: [384, 352], width: 8 },
+    { id: 'triborough', name: 'Triborough Bridge', a: [356, 196], b: [400, 196], width: 8 },
+    { id: 'kosciuszko', name: 'Newtown Creek crossing', a: [410, 450], b: [420, 478], width: 10 },
+  ],
   billboards: [
     { id: 'bb1', brand: 'Stoop Cola', line: 'Taste of the block.', x: 262, y: 330, color: '#ff5a36' },
     { id: 'bb2', brand: 'Five Borough Bank', line: 'Rent day? We got you.', x: 210, y: 470, color: '#2f6fde' },

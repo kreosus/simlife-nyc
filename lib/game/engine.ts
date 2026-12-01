@@ -198,6 +198,9 @@ export function newGame(input: NewGameInput): GameState {
     },
     time: 8 * HOUR, // Monday 8 AM
     locationId: homeId,
+    pos: { x: city.places.find(p => p.id === homeId)!.x, y: city.places.find(p => p.id === homeId)!.y },
+    onStreet: false,
+    walkCarry: 0,
     homeId,
     bank: {
       cash: trust ? 12000 : 600,
@@ -368,6 +371,7 @@ export function tick(state: GameState, minutes: number): Result {
 
 // ---------- actions at places ----------
 export function availableActions(s: GameState): { action: ActionDef; ok: boolean; why?: string; cost: number }[] {
+  if (s.onStreet) return [];
   const place = placeById(s, s.locationId);
   const city = getCity(s.cityId);
   const isMine = place.id === s.homeId || place.kind === 'shelter';
@@ -433,7 +437,8 @@ const cap = (k: string) => k[0].toUpperCase() + k.slice(1);
 function dist(a: Place, b: Place) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
 export function travelQuotes(s: GameState, destId: string): TravelQuote[] {
-  const from = placeById(s, s.locationId);
+  const at = placeById(s, s.locationId);
+  const from: Place = s.onStreet ? { ...at, x: s.pos.x, y: s.pos.y, hood: nearestPlace(s).place.hood } : at;
   const to = placeById(s, destId);
   const d = dist(from, to);
   const c = clock(s.time);
@@ -441,7 +446,7 @@ export function travelQuotes(s: GameState, destId: string): TravelQuote[] {
   const pm = priceMult(s);
   const ferry = (from.borough === 'staten') !== (to.borough === 'staten');
   const ferryMin = ferry ? 30 : 0;
-  if (from.hood === to.hood) {
+  if (from.hood === to.hood || d < 30) {
     return [{ mode: 'walk', minutes: Math.max(5, Math.round(d / 2.2)), cost: 0, available: true, note: 'Same neighborhood' }];
   }
   const rush = (c.hour >= 7 && c.hour < 10) || (c.hour >= 16 && c.hour < 19);
@@ -459,7 +464,7 @@ export function travelQuotes(s: GameState, destId: string): TravelQuote[] {
 }
 
 export function travel(state: GameState, destId: string, mode: TravelMode): Result {
-  if (destId === state.locationId) return fail(state, "You're already here.");
+  if (destId === state.locationId && !state.onStreet) return fail(state, "You're already here.");
   const q = travelQuotes(state, destId).find(x => x.mode === mode);
   if (!q || !q.available) return fail(state, 'That route is not available.');
   if (q.cost > state.bank.cash) return fail(state, `Not enough cash for the ${mode}. You need ${money(q.cost)}.`);
@@ -481,6 +486,8 @@ export function travel(state: GameState, destId: string, mode: TravelMode): Resu
   passTime(s, minutes, events);
   if (mode === 'walk') { gainSkill(s, 'fitness', minutes / 600); s.needs.energy = clamp(s.needs.energy - minutes / 20); }
   s.locationId = destId;
+  s.pos = { x: to.x, y: to.y };
+  s.onStreet = false;
   s.stats.ridesTaken += mode === 'walk' ? 0 : 1;
   ev(events, 'info', `Arrived at ${to.name} (${to.hood}) after ${minutes} min.`);
   return finish(s, events);
@@ -522,7 +529,7 @@ export function quitJob(state: GameState): Result {
 export function shiftStatus(s: GameState): { ok: boolean; why?: string } {
   if (!s.job) return { ok: false, why: 'No job yet. Open the Jobs app.' };
   const c = careerById(s, s.job.careerId);
-  if (s.locationId !== c.placeId) return { ok: false, why: `Your shift is at ${placeById(s, c.placeId).name}` };
+  if (s.onStreet || s.locationId !== c.placeId) return { ok: false, why: `Your shift is at ${placeById(s, c.placeId).name}` };
   if (!inHours(c.hours, s.time)) return { ok: false, why: `Shifts run ${fmtHours(c.hours)}` };
   const crit = NEED_KEYS.find(k => s.needs[k] < 10);
   if (crit) return { ok: false, why: `Your ${crit} is critical. Fix it before you clock in.` };
@@ -570,12 +577,13 @@ export function workShift(state: GameState): Result {
 
 // ---------- side hustles ----------
 export function hustlesHere(s: GameState) {
+  if (s.onStreet) return [];
   return getCity(s.cityId).hustles.filter(h => h.placeId === s.locationId);
 }
 
 export function doHustle(state: GameState, id: string): Result {
   const h = getCity(state.cityId).hustles.find(x => x.id === id);
-  if (!h || h.placeId !== state.locationId) return fail(state, 'Not here.');
+  if (!h || state.onStreet || h.placeId !== state.locationId) return fail(state, 'Not here.');
   if ((state.cooldowns[id] ?? 0) > state.time) return fail(state, `Cooling down. Try again after ${clock(state.cooldowns[id]).label}.`);
   if (!isOpen(placeById(state, h.placeId), state.time)) return fail(state, 'Closed right now.');
   const s = structuredClone(state);
@@ -728,4 +736,82 @@ export function dreamProgress(s: GameState): { pct: number; text: string } {
   const manhattan = placeById(s, s.homeId).borough === 'manhattan' && s.homeId !== getCity(s.cityId).shelterId;
   const cashPct = Math.min(1, Math.max(0, s.bank.cash / 50000));
   return { pct: Math.round(((manhattan ? 0.3 : 0) + cashPct * 0.7) * 100), text: `${manhattan ? 'Manhattan address ✓' : 'Need a Manhattan address'} · ${money(Math.round(s.bank.cash))} of $50,000` };
+}
+
+// ---------- free walking on the map ----------
+export const WALK_UNITS_PER_GAME_MIN = 2.2; // same pace as the walk quote
+export const ENTER_RADIUS = 9;
+
+function pointInPoly(x: number, y: number, pts: [number, number][]) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function distToSeg(x: number, y: number, a: [number, number], b: [number, number]) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(x - (a[0] + t * dx), y - (a[1] + t * dy));
+}
+const polyCache = new Map<string, [number, number][]>();
+function polyOf(points: string) {
+  let p = polyCache.get(points);
+  if (!p) { p = points.split(' ').map(xy => xy.split(',').map(Number) as [number, number]); polyCache.set(points, p); }
+  return p;
+}
+
+/** Land or a bridge. Water is not walkable. */
+export function isWalkable(cityId: string, x: number, y: number) {
+  const city = getCity(cityId);
+  if (city.boroughs.some(b => pointInPoly(x, y, polyOf(b.points)))) return true;
+  return (city.bridges ?? []).some(br => distToSeg(x, y, br.a, br.b) <= br.width / 2);
+}
+
+export function nearestPlace(s: GameState, x = s.pos.x, y = s.pos.y) {
+  let best = getCity(s.cityId).places[0], bd = Infinity;
+  for (const p of getCity(s.cityId).places) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } }
+  return { place: best, dist: bd };
+}
+
+/**
+ * Move the player to (x, y) along a straight line the UI already checked for
+ * water. Walking spends game time at walking pace, burns a bit of Energy, and
+ * builds Fitness. Reaching a place walks you in.
+ */
+export function walkTo(state: GameState, x: number, y: number): Result {
+  const d = Math.hypot(x - state.pos.x, y - state.pos.y);
+  if (d < 0.01) return { state, events: [], ok: true };
+  if (!isWalkable(state.cityId, x, y)) return fail(state, "That's water. Take a bridge, the subway or the ferry.");
+  if (state.needs.energy < 3) return fail(state, 'Too exhausted to walk. Take the subway or a taxi.');
+  const s = structuredClone(state);
+  const events: GameEvent[] = [];
+  s.pos = { x, y };
+  s.walkCarry += d / WALK_UNITS_PER_GAME_MIN;
+  const whole = Math.floor(s.walkCarry);
+  if (whole >= 1) {
+    s.walkCarry -= whole;
+    passTime(s, whole, events);
+    s.needs.energy = clamp(s.needs.energy - whole / 20);
+    gainSkill(s, 'fitness', whole / 600);
+  }
+  const near = nearestPlace(s);
+  if (near.dist <= ENTER_RADIUS) {
+    if (s.onStreet || s.locationId !== near.place.id) {
+      s.onStreet = false;
+      s.locationId = near.place.id;
+      ev(events, 'info', `You walked into ${near.place.name}.`);
+    }
+  } else {
+    s.onStreet = true;
+  }
+  return finish(s, events);
+}
+
+/** Older saves have no map position. */
+export function migrate(state: GameState): GameState {
+  if (state.pos && typeof state.onStreet === 'boolean') return state;
+  const p = placeById(state, state.locationId);
+  return { ...state, pos: { x: p.x, y: p.y }, onStreet: false, walkCarry: 0 };
 }
