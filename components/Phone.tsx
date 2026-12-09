@@ -11,12 +11,13 @@ import {
 import { services } from '@/lib/services';
 import { Avatar } from './Avatar';
 import { KIND_ICON } from './places';
+import type { SyncStatus } from './Game';
 
 type Update = (fn: (st: GameState) => Result) => boolean;
 interface Props {
   s: GameState; app: string | null; setApp: (a: string | null) => void; update: Update; apply: (r: Result) => boolean;
   account: Account; players: PresencePlayer[]; onClose: () => void; onSelectPlace: (id: string) => void;
-  speed: number; setSpeed: (n: number) => void; onReset: () => void; onSignOut: () => void; toast: (e: GameEvent[]) => void;
+  speed: number; setSpeed: (n: number) => void; onReset: () => void; onSignOut: () => void; onUpgrade?: () => void; sync: SyncStatus; toast: (e: GameEvent[]) => void;
 }
 
 const APPS = [
@@ -464,7 +465,8 @@ function Profile({ s }: Props) {
   );
 }
 
-function Settings({ s, speed, setSpeed, onReset, onSignOut, account, update }: Props) {
+function Settings({ s, speed, setSpeed, onReset, onSignOut, onUpgrade, sync, account, update }: Props) {
+  const guest = account.provider === 'guest';
   const [confirm, setConfirm] = useState(false);
   const reports = services().moderation.reports();
   return (
@@ -482,12 +484,14 @@ function Settings({ s, speed, setSpeed, onReset, onSignOut, account, update }: P
       </div>
       <div className="card stack">
         <b>Account</b>
-        <div className="small muted">{account.displayName} · guest · 18+ confirmed</div>
+        <div className="small muted">{account.displayName} · {guest ? 'guest' : account.email ?? account.provider} · 18+ confirmed</div>
+        <div className="tiny muted">{guest ? 'Your life is saved in this browser only.' : sync === 'offline' ? 'Could not reach the server. Your life is saved in this browser and will upload when you are back online.' : 'Your life saves to your account automatically.'}</div>
+        {guest && onUpgrade && <button className="btn primary" onClick={onUpgrade}>Create an account and keep this life</button>}
         {!confirm ? <button className="btn danger" onClick={() => setConfirm(true)}>Start a new life</button>
           : <div className="row"><button className="btn danger grow" onClick={onReset}>Yes, erase this save</button><button className="btn" onClick={() => setConfirm(false)}>Cancel</button></div>}
-        <button className="btn" onClick={onSignOut}>Sign out (erases guest save)</button>
+        <button className="btn" onClick={onSignOut}>{guest ? 'Sign out (erases guest save)' : 'Sign out'}</button>
       </div>
-      <div className="tiny muted">SimLife NYC v0.1 · single-player preview · saves in this browser</div>
+      <div className="tiny muted">SimLife NYC v0.2 · single-player preview · {guest ? 'saves in this browser' : 'saves to your account'}</div>
     </div>
   );
 }

@@ -212,3 +212,12 @@ h3 { font-size: 17px; }
 .pad .knob { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 3px 0 var(--accent-deep); pointer-events: none; transition: transform 0.05s; }
 .walk-hint { display: none; position: absolute; right: 10px; bottom: 12px; z-index: 3; max-width: 150px; text-align: right; background: rgba(255, 255, 255, 0.85); padding: 4px 8px; border-radius: 10px; }
 @media (hover: hover) and (pointer: fine) { .pad { opacity: 0.9; } .walk-hint { display: block; } }
+
+/* ---- sign-in ---- */
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--panel-2); border: 2px solid var(--line); border-radius: 14px; padding: 3px; gap: 3px; }
+.tabs button { background: transparent; border: 0; border-radius: 10px; padding: 7px 4px; font-size: 13px; font-weight: 800; color: var(--muted); }
+.tabs button.on { background: var(--panel); color: var(--text); box-shadow: var(--shadow-sm); }
+.notice { border-radius: 14px; padding: 10px 12px; font-weight: 700; }
+.notice.good { background: #dcf7e5; color: #0f6b31; }
+.notice.bad { background: #ffe3e3; color: #a1161d; }
+.sync { font-size: 10px; margin-left: 4px; }

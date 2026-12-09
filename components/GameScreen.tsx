@@ -13,7 +13,7 @@ const getCityPlaces = (s: GameState) => getCity(s.cityId).places;
 import { CityMap } from './CityMap';
 import { Avatar } from './Avatar';
 import { Phone } from './Phone';
-import { writeSave } from './Game';
+import { writeSave, type SyncStatus } from './Game';
 import { KIND_ICON, MODE_ICON, kindTint } from './places';
 
 const NEED_META: Record<NeedKey, { label: string; color: string; icon: string }> = {
@@ -24,6 +24,9 @@ const NEED_META: Record<NeedKey, { label: string; color: string; icon: string }>
   hygiene: { label: 'Hygiene', color: 'var(--hygiene)', icon: '🚿' },
   bladder: { label: 'Bladder', color: 'var(--bladder)', icon: '🚽' },
 };
+
+const SYNC_ICON: Record<SyncStatus, string> = { local: '📱', saving: '⏳', saved: '☁️', offline: '⚠️' };
+const SYNC_LABEL: Record<SyncStatus, string> = { local: 'Saved in this browser', saving: 'Saving to your account', saved: 'Saved to your account', offline: 'Could not reach the server. Saved in this browser; will retry.' };
 
 interface Toast extends GameEvent { id: number }
 type Vec = { x: number; y: number };
@@ -74,7 +77,9 @@ function Pad({ vec }: { vec: React.MutableRefObject<Vec> }) {
   );
 }
 
-export function GameScreen({ initial, account, onReset, onSignOut }: { initial: GameState; account: Account; onReset: () => void; onSignOut: () => void }) {
+export function GameScreen({ initial, account, sync, syncError, onReset, onSignOut, onUpgrade }: {
+  initial: GameState; account: Account; sync: SyncStatus; syncError?: string; onReset: () => void; onSignOut: () => void; onUpgrade?: () => void;
+}) {
   const [s, setS] = useState(initial);
   const sRef = useRef(initial);
   const [speed, setSpeed] = useState(1);
@@ -108,6 +113,8 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
   }, [pushToasts]);
 
   const update = useCallback((fn: (st: GameState) => Result) => apply(fn(sRef.current)), [apply]);
+
+  useEffect(() => { if (syncError) pushToasts([{ tone: 'bad', text: `Couldn't load your online save (${syncError}). Playing from this browser's copy.` }]); }, [syncError, pushToasts]);
 
   // Real-time clock: at 1x, one real second is one game minute.
   useEffect(() => {
@@ -211,7 +218,7 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
     if (now - lastSave.current > 3000) { writeSave(s); lastSave.current = now; }
   }, [s]);
   useEffect(() => {
-    const h = () => writeSave(sRef.current);
+    const h = () => writeSave(sRef.current, { flush: document.visibilityState === 'hidden' });
     window.addEventListener('beforeunload', h);
     document.addEventListener('visibilitychange', h);
     return () => { window.removeEventListener('beforeunload', h); document.removeEventListener('visibilitychange', h); };
@@ -244,7 +251,7 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
             </button>
             <div className="hud-card cash-pill">
               <div className={`cash ${s.bank.cash < 0 ? 'neg' : ''}`}><span className="coin">$</span>{money(Math.floor(s.bank.cash))}</div>
-              <div className="clock">{c.label} · {w.icon} {w.tempF}°</div>
+              <div className="clock">{c.label} · {w.icon} {w.tempF}°<span className="sync" title={SYNC_LABEL[sync]} aria-label={SYNC_LABEL[sync]}>{SYNC_ICON[sync]}</span></div>
             </div>
           </div>
           <div className="hud-row2">
@@ -299,7 +306,7 @@ export function GameScreen({ initial, account, onReset, onSignOut }: { initial: 
       {phoneApp !== false && (
         <Phone s={s} app={phoneApp} setApp={setPhoneApp} update={update} apply={apply} account={account} players={players}
           onClose={() => setPhoneApp(false)} onSelectPlace={id => { setSelected(id); setPhoneApp(false); }}
-          speed={speed} setSpeed={setSpeed} onReset={onReset} onSignOut={onSignOut} toast={pushToasts} />
+          speed={speed} setSpeed={setSpeed} onReset={onReset} onSignOut={onSignOut} onUpgrade={onUpgrade} sync={sync} toast={pushToasts} />
       )}
 
       <div className="toasts" aria-live="polite">
